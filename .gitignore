@@ -13,8 +13,8 @@ build/
 # macOS
 .DS_Store
 
-# Claude Code working files (not part of the product)
-.claude/
+# Claude Code: track the shared review setup, keep local settings out
+.claude/settings.local.json
 
 # Submission packaging output
 dist/

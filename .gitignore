@@ -1,0 +1,20 @@
+# Xcode user-specific state
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+
+# Build output
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
+
+# Claude Code working files (not part of the product)
+.claude/
+
+# Submission packaging output
+dist/

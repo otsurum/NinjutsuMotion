@@ -9,18 +9,26 @@ import UIKit
 /// 手の発光やエフェクトはこの上に重ねる。
 struct CameraPreviewView: UIViewRepresentable {
     let session: AVCaptureSession
+    /// 表示の向きが変わったことを知らせる。解析用バッファも同じ角度に合わせるため。
+    var onRotationChange: (CGFloat) -> Void = { _ in }
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
         view.previewLayer.session = session
         view.previewLayer.videoGravity = .resizeAspectFill
+        view.onRotationChange = onRotationChange
         return view
     }
 
-    func updateUIView(_ uiView: PreviewView, context: Context) {}
+    func updateUIView(_ uiView: PreviewView, context: Context) {
+        uiView.onRotationChange = onRotationChange
+    }
 
     final class PreviewView: UIView {
         override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+
+        var onRotationChange: (CGFloat) -> Void = { _ in }
+        private var lastReportedAngle: CGFloat?
 
         var previewLayer: AVCaptureVideoPreviewLayer {
             guard let layer = layer as? AVCaptureVideoPreviewLayer else {
@@ -51,6 +59,12 @@ struct CameraPreviewView: UIViewRepresentable {
             }
             if connection.isVideoRotationAngleSupported(angle) {
                 connection.videoRotationAngle = angle
+            }
+
+            // 同じ角度を何度も通知しない（レイアウトのたびに呼ばれるため）。
+            if lastReportedAngle != angle {
+                lastReportedAngle = angle
+                onRotationChange(angle)
             }
         }
     }

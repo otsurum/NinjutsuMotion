@@ -1,7 +1,120 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Begin" : {
 
+    },
+    "Camera access is off" : {
+
+    },
+    "Clasp your hands together and raise both index fingers, straight and side by side." : {
+
+    },
+    "Continue" : {
+
+    },
+    "Earth" : {
+
+    },
+    "Earth bears metal, and metal bears water. Ram, Bird and Boar are the earth, metal and water signs of the zodiac, so weaving them in that order carries the Five Phases down to water." : {
+
+    },
+    "Every seal is already taught." : {
+
+    },
+    "Hold both forearms level, backs of the hands up, and press your knuckles together." : {
+
+    },
+    "Hold this seal so I can learn how your hands make it." : {
+
+    },
+    "I cannot see your hands yet. Try more light, or hold them further from the camera — or weave the seals on screen instead." : {
+
+    },
+    "I could not get a steady look at that seal. Hold it still for a moment longer and I will try again." : {
+
+    },
+    "Learned" : {
+
+    },
+    "Metal" : {
+
+    },
+    "No camera on this device" : {
+
+    },
+    "Not this seal" : {
+
+    },
+    "Press your palms together and point both index fingers up, curling the other fingers in against each other." : {
+
+    },
+    "Rest your hands. Continue when you are ready." : {
+
+    },
+    "SealWeaver needs the front camera to see your hands. You can turn it on in Settings, or continue without it." : {
+
+    },
+    "Something went wrong starting the camera. You can still weave every seal by hand on screen." : {
+
+    },
+    "Teach them again" : {
+
+    },
+    "The camera could not start" : {
+
+    },
+    "The veil rises." : {
+
+    },
+    "These two seals look too alike for me to tell apart. Teach them again, making each shape more distinct." : {
+
+    },
+    "Try again" : {
+
+    },
+    "Water" : {
+
+    },
+    "Water Release — Rising Veil" : {
+
+    },
+    "Weave again" : {
+
+    },
+    "Weave on screen" : {
+
+    },
+    "Weave this seal and hold it." : {
+
+    },
+    "Weave this seal by hand" : {
+
+    },
+    "You can still weave every seal by hand on screen." : {
+
+    },
+    "You have already taught %lld of %lld seals." : {
+
+    },
+    "holding" : {
+
+    },
+    "learned" : {
+
+    },
+    "learning" : {
+
+    },
+    "next" : {
+
+    },
+    "now" : {
+
+    },
+    "woven" : {
+
+    }
   },
   "version" : "1.0"
 }

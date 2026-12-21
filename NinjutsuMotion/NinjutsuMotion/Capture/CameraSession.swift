@@ -19,14 +19,19 @@ nonisolated final class CameraSession: @unchecked Sendable {
     private let sessionQueue = DispatchQueue(label: "com.sealweaver.camera.session")
     private let output = AVCaptureVideoDataOutput()
     private let sampleHandler: SampleHandler
+    /// 解析用バッファの回転。既定は縦持ち。`sessionQueue` の上でだけ触る。
+    private var rotationAngle: CGFloat = 90
 
     /// プレビュー表示に渡すためのセッション。表示以外の目的では触らないこと。
     var captureSession: AVCaptureSession { session }
 
     init() {
-        var continuation: AsyncStream<CameraFrame>.Continuation!
         // 遅れたフレームは積まずに捨てる。古い手の位置を描くより落とすほうがよい。
-        frames = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation = $0 }
+        let (stream, continuation) = AsyncStream.makeStream(
+            of: CameraFrame.self,
+            bufferingPolicy: .bufferingNewest(1)
+        )
+        frames = stream
         sampleHandler = SampleHandler(continuation: continuation)
     }
 
@@ -91,6 +96,25 @@ nonisolated final class CameraSession: @unchecked Sendable {
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = true
         }
+        applyRotation(rotationAngle)
+    }
+
+    /// 表示と推論の向きを揃える。
+    ///
+    /// プレビューだけ回して解析用のバッファを回さないと、画面に見えている手の位置と
+    /// Vision が返す座標がずれて、骨格の重ね描きが合わなくなる。同じ角度を両方に入れる。
+    func updateRotation(_ angle: CGFloat) {
+        sessionQueue.async { [self] in
+            rotationAngle = angle
+            applyRotation(angle)
+        }
+    }
+
+    /// 呼び出しは `sessionQueue` の上から。
+    private func applyRotation(_ angle: CGFloat) {
+        guard let connection = output.connection(with: .video),
+              connection.isVideoRotationAngleSupported(angle) else { return }
+        connection.videoRotationAngle = angle
     }
 
     enum CameraError: Error {

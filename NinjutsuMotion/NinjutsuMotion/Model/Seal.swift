@@ -7,7 +7,7 @@ import Foundation
 ///
 /// どの印をカメラ判定に使うかは Phase 2 の実測で決める。ここでは 12 種すべてを
 /// 定義しておき、判定対象かどうかは別に持つ。
-nonisolated enum Seal: String, CaseIterable, Sendable, Identifiable {
+nonisolated enum Seal: String, CaseIterable, Codable, Sendable, Identifiable {
     case rat, ox, tiger, hare, dragon, snake
     case horse, ram, monkey, bird, dog, boar
 

@@ -23,6 +23,47 @@ struct SealLibraryStoreTests {
         )
     }
 
+    @Test("版の付いていない古いファイルは、空で読まれて消える")
+    func discardsAFileWithoutASchema() throws {
+        try withStore { store in
+            // 版が付く前の形式（集計の配列がそのまま入っている）。
+            let legacy = try JSONEncoder().encode([measurement(.ram, center: 0.9)])
+            try legacy.write(to: store.url, options: .atomic)
+
+            #expect(store.load().isEmpty, "古い特徴量で測った集計を読んでしまっている")
+            #expect(FileManager.default.fileExists(atPath: store.url.path) == false)
+        }
+    }
+
+    @Test("版の違うファイルは、空で読まれて消える")
+    func discardsAFileFromAnotherSchema() throws {
+        try withStore { store in
+            // 黙って使うと、古い中心値のまま照合し続けて「直したのに当たらない」になる。
+            let payload: [String: Any] = [
+                "featureSchema": SealLibraryStore.featureSchema - 1,
+                "measurements": []
+            ]
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            try data.write(to: store.url, options: .atomic)
+
+            #expect(store.load().isEmpty)
+            #expect(FileManager.default.fileExists(atPath: store.url.path) == false)
+        }
+    }
+
+    @Test("いまの版で書いたものは読み戻せる")
+    func keepsWhatTheCurrentSchemaWrote() throws {
+        try withStore { store in
+            store.save([measurement(.boar, center: 0.4)])
+
+            let written = try JSONSerialization.jsonObject(
+                with: Data(contentsOf: store.url)
+            ) as? [String: Any]
+            #expect(written?["featureSchema"] as? Int == SealLibraryStore.featureSchema)
+            #expect(store.load() == [measurement(.boar, center: 0.4)])
+        }
+    }
+
     @Test("何も無いところからは空で始まる")
     func startsEmpty() throws {
         try withStore { store in

@@ -52,7 +52,10 @@ actor SealRecognizer {
 
     /// 1 フレーム分を処理して、特徴量と印の保持状況を返す。
     func process(samples: [HandSample], at time: TimeInterval) -> Observation {
-        let features = SealFeatures(samples: samples)
+        let features = SealFeatures(
+            samples: samples,
+            minimumJointConfidence: settings.minimumJointConfidence
+        )
         let match = classifier.classify(features)
         let candidate = (match?.confidence ?? 0) >= minimumConfidence ? match?.seal : nil
         return Observation(features: features, output: stabilizer.ingest(candidate, at: time))

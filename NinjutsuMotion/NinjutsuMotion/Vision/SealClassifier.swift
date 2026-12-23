@@ -55,6 +55,11 @@ nonisolated struct SealClassifier: Sendable {
     /// どの印にも「はみ出していない」ので、何にでも当たるため。
     ///
     /// 見るのは形の特徴がそろっているかだけ。手の数そのものは別口のゲートで弾く。
+    ///
+    /// **包絡（`envelope.*`）もこの計算から外す。** 包絡は関節が 3 点あれば出るので、
+    /// 入れてしまうと指がほとんど見えていない手でも割合が上がってゲートを通り、
+    /// 「形の特徴がそろっているか」という問いが別物にすり替わる。
+    /// 包絡は距離にだけ効かせて、どの印に当てるかの見分けに働かせる。
     static let minimumCoverage = 0.6
 
     init(library: SealTemplateLibrary, maximumDistance: Double = 1.0) {
@@ -123,12 +128,19 @@ nonisolated struct SealClassifier: Sendable {
 
         var total = 0.0
         var observedWeight = 0.0
-        var expectedWeight = 0.0
+        // そろい具合は関節由来の特徴だけで測る。包絡はほぼ毎フレーム観測できるので、
+        // 混ぜると割合が底上げされてゲートの意味が変わる。
+        var landmarkObserved = 0.0
+        var landmarkExpected = 0.0
+        var envelopeObserved = 0.0
+        var envelopeExpected = 0.0
 
         // 手の数は上で見たので、平均からは外す。
         for (name, center) in template.center where name != SealFeatures.handCountKey {
             let weight = template.weight?[name] ?? 1
-            expectedWeight += weight
+            let isEnvelope = name.hasPrefix(SealFeatures.envelopeKeyPrefix)
+            if isEnvelope { envelopeExpected += weight } else { landmarkExpected += weight }
+
             guard let value = values[name] else { continue }
 
             let tolerance = template.tolerance[name] ?? 0
@@ -137,10 +149,17 @@ nonisolated struct SealClassifier: Sendable {
             let normalized = tolerance > 0 ? excess / tolerance : excess
             total += weight * normalized
             observedWeight += weight
+            if isEnvelope { envelopeObserved += weight } else { landmarkObserved += weight }
         }
 
-        guard expectedWeight > 0,
-              observedWeight / expectedWeight >= minimumCoverage else { return nil }
+        // 関節由来の特徴が 1 つも入っていないテンプレートは、包絡だけで測る。
+        // ここで弾くと、指がどうしても読めない印が永久に当たらなくなる（行き止まり）。
+        let coverageExpected = landmarkExpected > 0 ? landmarkExpected : envelopeExpected
+        let coverageObserved = landmarkExpected > 0 ? landmarkObserved : envelopeObserved
+
+        guard coverageExpected > 0,
+              coverageObserved / coverageExpected >= minimumCoverage,
+              observedWeight > 0 else { return nil }
         // 平均を観測できた重みで割るので、キーの少ないテンプレートは少数の特徴だけで
         // 距離が決まり、`maximumDistance` の意味がテンプレートごとに少しずれる。
         // いまの 3 種はどれも同じ経路（お手本登録）で作られてキー数が近いので放置する。

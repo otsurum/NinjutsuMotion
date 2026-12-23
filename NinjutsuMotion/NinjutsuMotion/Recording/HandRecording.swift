@@ -29,8 +29,13 @@ nonisolated struct HandRecording: Codable, Sendable, Equatable {
     }
 
     /// 各フレームの特徴量。分離度の集計はこれを突き合わせて行う。
-    func features() -> [SealFeatures] {
-        frames.map { SealFeatures(samples: $0.hands) }
+    ///
+    /// 床を引数で受けるのは、**撮り直さずに床を変えて測り直せる**ようにするため。
+    /// 記録には素の信頼度がそのまま入っているので、Mac 側で値を振って比べられる。
+    func features(minimumJointConfidence: Double) -> [SealFeatures] {
+        frames.map {
+            SealFeatures(samples: $0.hands, minimumJointConfidence: minimumJointConfidence)
+        }
     }
 }
 

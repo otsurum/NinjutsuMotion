@@ -150,6 +150,28 @@ struct SeparabilityAnalyzerTests {
         #expect(SeparabilityAnalyzer.measure(recording) == nil)
     }
 
+    @Test("床を変えると、集計に使えるフレーム数が変わる")
+    func remeasuresAtAnotherConfidenceFloor() throws {
+        // 記録には素の信頼度が入っているので、撮り直さずに床を振って比べられる。
+        var hand = SyntheticHand.make()
+        for name in HandJointName.allCases {
+            hand.joints[name]?.confidence = 0.2
+        }
+        let recording = HandRecording(
+            label: .ram,
+            frames: [HandRecording.Frame(time: 0, hands: [hand])]
+        )
+
+        let lenient = try #require(
+            SeparabilityAnalyzer.measure(recording, minimumJointConfidence: 0.1)
+        )
+        let strict = try #require(
+            SeparabilityAnalyzer.measure(recording, minimumJointConfidence: 0.3)
+        )
+        #expect(lenient.usableFrameCount == 1)
+        #expect(strict.usableFrameCount == 0, "床を上げても落ちていない")
+    }
+
     @Test("記録を通して集計すると検出率が出る")
     func measuresDetectionRateFromRecording() throws {
         // 手が写っているフレームと、何も写っていないフレームを半々で入れる。

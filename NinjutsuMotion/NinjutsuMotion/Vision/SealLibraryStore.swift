@@ -14,6 +14,20 @@ nonisolated struct SealLibraryStore: Sendable {
     /// 書き出し先。
     let url: URL
 
+    /// いまの特徴量の版。
+    ///
+    /// `SealFeatures.flattened()` が出す**名前か、その計算**を変えたら上げる。
+    /// 上げ忘れると、古い中心値のまま照合し続けて「直したのに当たらない」になる。
+    /// 版を上げた回: 2 — 関節に信頼度の床を入れ、指の鎖を途中まででも測るようにし、
+    /// 包絡（`envelope.*`）を足し、左右の振り分けを画像内の位置に変えた。
+    static let featureSchema = 2
+
+    /// ファイルの中身。版と集計を一緒に持つ。
+    private nonisolated struct Payload: Codable {
+        var featureSchema: Int
+        var measurements: [SealMeasurement]
+    }
+
     /// 端末の保存領域に置く。場所が取れないときは nil を返し、保存なしで続ける
     /// （保存できないことは遊べない理由にしない）。
     ///
@@ -37,13 +51,22 @@ nonisolated struct SealLibraryStore: Sendable {
         self.url = url
     }
 
-    /// 前に覚えた印を読む。無い・壊れているときは空で始める。
+    /// 前に覚えた印を読む。無い・壊れている・版が古いときは空で始める。
     func load() -> [SealMeasurement] {
         guard let data = try? Data(contentsOf: url) else { return [] }
         do {
-            return try JSONDecoder().decode([SealMeasurement].self, from: data)
+            let payload = try JSONDecoder().decode(Payload.self, from: data)
+            // 古い特徴量で測った集計は、いまの名前と噛み合わない。黙って使うと
+            // 古い中心値で照合し続けることになるので、捨てて撮り直してもらう。
+            guard payload.featureSchema == Self.featureSchema else {
+                Self.logger.notice("Taught seals were measured with feature schema \(payload.featureSchema, privacy: .public); starting over.")
+                try? FileManager.default.removeItem(at: url)
+                return []
+            }
+            return payload.measurements
         } catch {
             // 読めないファイルを抱えたままだと毎回同じところで失敗する。捨てて撮り直してもらう。
+            // 版が付く前の配列だけのファイルもここに来る。
             Self.logger.notice("Could not read taught seals; starting over. \(error.localizedDescription, privacy: .public)")
             try? FileManager.default.removeItem(at: url)
             return []
@@ -56,7 +79,9 @@ nonisolated struct SealLibraryStore: Sendable {
     /// 空になったときも、空を書けば次に開いたとき覚えていない状態で始まる。
     func save(_ measurements: [SealMeasurement]) {
         do {
-            let data = try JSONEncoder().encode(measurements)
+            let data = try JSONEncoder().encode(
+                Payload(featureSchema: Self.featureSchema, measurements: measurements)
+            )
             try data.write(to: url, options: .atomic)
         } catch {
             // 書けなくても進行は止めない。次に開いたとき撮り直しになるだけ。

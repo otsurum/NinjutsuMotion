@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import NinjutsuMotion
 
@@ -15,6 +16,28 @@ struct WeaveRunTests {
     private func handObservation(curl: [Finger: Double] = [:]) -> SealRecognizer.Observation {
         SealRecognizer.Observation(
             features: SealFeatures(samples: [SyntheticHand.make(curl: curl)]),
+            output: .idle
+        )
+    }
+
+    /// 両手を密着させて、指先が隠れたフレーム。
+    ///
+    /// 本編の 3 手はどれも両手をくっつける構えで、奥の指から先端が隠れる。
+    /// 先端が 1 つ欠けただけで手ごと捨てていたころは、ここでリングが 0 のまま
+    /// 動かなかった（＝お手本登録に入れない）。
+    private func clampedHandsObservation() -> SealRecognizer.Observation {
+        func handWithHiddenTips(_ chirality: HandSample.Chirality, x: Double) -> HandSample {
+            var hand = SyntheticHand.make(chirality: chirality, origin: CGPoint(x: x, y: 0.2))
+            for finger in Finger.allCases {
+                hand.joints[finger.tip] = nil
+            }
+            return hand
+        }
+        return SealRecognizer.Observation(
+            features: SealFeatures(samples: [
+                handWithHiddenTips(.right, x: 0.52),
+                handWithHiddenTips(.left, x: 0.48)
+            ]),
             output: .idle
         )
     }
@@ -392,9 +415,47 @@ struct WeaveRunTests {
         run.ingest(handObservation(), at: 0.2)
         #expect(run.teachingProgress > 0)
 
-        // 猶予ちょうどで比べると、丸め次第でどちらに転ぶか分からない。
+        // 文言を切り替える猶予を越えただけでは捨てない。ここで捨てていたころは、
+        // 1 回の欠けで貯めが消えて「始まってすぐ終わる」を繰り返していた。
         run.ingest(observation(.idle), at: 0.2 + WeaveRun.handsGrace + 0.01)
+        #expect(run.teachingProgress > 0)
+
+        // 構え直しとみなす長さまで下ろしたら捨てる。
+        // 猶予ちょうどで比べると、丸め次第でどちらに転ぶか分からない。
+        run.ingest(observation(.idle), at: 0.2 + WeaveRun.attemptRestartGap + 0.01)
         #expect(run.teachingProgress == 0)
+    }
+
+    @Test("両手を密着させた構えでも、お手本の貯めが進む")
+    func gathersWithClampedHands() {
+        var run = WeaveRun(jutsu: jutsu, teacher: SealTeacher(requiredFrameCount: 10))
+        run.begin()
+
+        // 実測の検出間隔（毎秒 20 回で間引き、カメラは 30fps）に近い刻みで送る。
+        for frame in 1...3 {
+            run.ingest(clampedHandsObservation(), at: Double(frame) * 0.067)
+        }
+        #expect(run.teachingProgress > 0, "密着した構えで貯めが始まっていない")
+        #expect(run.teachingHint == .holding)
+    }
+
+    @Test("手が見つからないあいだは、そう案内する")
+    func hintSaysWhenHandsAreNotVisible() {
+        var run = WeaveRun(jutsu: jutsu, teacher: SealTeacher(requiredFrameCount: 10))
+        run.begin()
+        // 構える前。まだ 1 フレームも手が来ていない。
+        #expect(run.teachingHint == .lookingForHands)
+
+        run.ingest(handObservation(), at: 0.1)
+        #expect(run.teachingHint == .holding)
+
+        // 一瞬の欠けでは文言を変えない。毎フレーム点滅させないため。
+        run.ingest(observation(.idle), at: 0.1 + WeaveRun.handsGrace / 2)
+        #expect(run.teachingHint == .holding)
+
+        // 猶予を越えたら、手が見えていないことを伝える。
+        run.ingest(observation(.idle), at: 0.1 + WeaveRun.handsGrace + 0.01)
+        #expect(run.teachingHint == .lookingForHands)
     }
 
     @Test("長く手を下ろしてから構え直しても、すぐ時間切れにならない")

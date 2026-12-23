@@ -31,7 +31,9 @@ struct HandFeaturesTests {
             let b = try #require(large.straightness[finger])
             #expect(abs(a - b) < 0.001, "\(finger) がスケールで変化した: \(a) vs \(b)")
         }
-        #expect(abs(small.thumbIndexPinch - large.thumbIndexPinch) < 0.001)
+        let smallPinch = try #require(small.thumbIndexPinch)
+        let largePinch = try #require(large.thumbIndexPinch)
+        #expect(abs(smallPinch - largePinch) < 0.001)
     }
 
     @Test("指が隠れていても、見えている指だけで特徴量を作る")
@@ -121,5 +123,127 @@ struct HandFeaturesTests {
             return try #require(features.handSeparation)
         }
         #expect(try separation(gap: 0.3) > separation(gap: 0.05))
+    }
+
+    // MARK: - 信頼度の床
+
+    @Test("信頼度の低い関節は特徴量に入らない")
+    func lowConfidenceJointsAreIgnored() throws {
+        var hand = SyntheticHand.make()
+        // 人差し指だけ、Vision が「見えていない」と言っている状態にする。
+        for name in Finger.index.chain {
+            hand.joints[name]?.confidence = 0.1
+        }
+
+        let withoutFloor = try #require(HandFeatures(hand))
+        #expect(withoutFloor.straightness[.index] != nil, "床なしなら素通りする")
+
+        let withFloor = try #require(HandFeatures(hand, minimumJointConfidence: 0.3))
+        #expect(withFloor.straightness[.index] == nil)
+        // 人差し指を含む組も落ちる。残った組の番号はずれない。
+        #expect(withFloor.adjacentSpread[0] == nil)
+        #expect(withFloor.adjacentSpread[2] != nil)
+    }
+
+    @Test("手首の信頼度が低ければ、手として扱わない")
+    func lowConfidenceWristYieldsNoFeatures() {
+        // 信じられない手首で正規化すると、すべての距離が巻き添えで狂う。
+        var hand = SyntheticHand.make()
+        hand.joints[.wrist]?.confidence = 0.1
+        #expect(HandFeatures(hand, minimumJointConfidence: 0.3) == nil)
+    }
+
+    @Test("手首の信頼度が低い手とは handSeparation を出さない")
+    func separationGoesThroughTheFloor() {
+        var left = SyntheticHand.make(chirality: .left, origin: CGPoint(x: 0.4, y: 0.2))
+        let right = SyntheticHand.make(chirality: .right, origin: CGPoint(x: 0.6, y: 0.2))
+        left.joints[.wrist]?.confidence = 0.1
+
+        #expect(SealFeatures(samples: [left, right], minimumJointConfidence: 0.3)
+            .handSeparation == nil)
+    }
+
+    // MARK: - 途中まで取れた指
+
+    @Test("指先が隠れていても、根元までで straightness を測る")
+    func measuresFingersWithHiddenTips() throws {
+        // 両手を密着させる印は、奥の指から先端が隠れる。先端が 1 つ欠けただけで
+        // 手ごと捨てていたころは、ここで特徴量が作れずリングが動かなかった。
+        var hand = SyntheticHand.make(curl: [.index: 0.8])
+        for finger in Finger.allCases {
+            hand.joints[finger.tip] = nil
+        }
+        let features = try #require(HandFeatures(hand))
+
+        let curled = try #require(features.straightness[.index])
+        let straight = try #require(features.straightness[.middle])
+        #expect(curled < straight, "根元までで測っても、握った指は伸ばした指より小さい")
+        // 先端どうしの距離は測れないので、pinch は照合から外れる。
+        #expect(features.thumbIndexPinch == nil)
+    }
+
+    @Test("関節が 2 つしか取れない指は測らない")
+    func refusesAFingerWithTwoJoints() throws {
+        var hand = SyntheticHand.make()
+        hand.joints[.indexDIP] = nil
+        hand.joints[.indexTip] = nil
+        let features = try #require(HandFeatures(hand))
+
+        // 2 点では直線距離と実長が必ず一致し、曲がり具合が常に 1 になる。
+        #expect(features.straightness[.index] == nil)
+        #expect(features.straightness[.middle] != nil)
+    }
+
+    // MARK: - 左右の振り分け
+
+    @Test("両手は chirality ではなく画像内の位置で左右を決める")
+    func twoHandsAreAssignedByPosition() {
+        // 密着させると Vision の左右判定が入れ替わる。入れ替わるたびに
+        // left.* / right.* の名前が丸ごと移ると、テンプレートから外れる。
+        let atLeft = SyntheticHand.make(chirality: .right, origin: CGPoint(x: 0.45, y: 0.2))
+        let atRight = SyntheticHand.make(chirality: .left, origin: CGPoint(x: 0.55, y: 0.2))
+
+        let assigned = SealFeatures.assign([atLeft, atRight], minimumJointConfidence: 0)
+        #expect(assigned.left?.joint(.wrist)?.x == 0.45)
+        #expect(assigned.right?.joint(.wrist)?.x == 0.55)
+
+        // 渡す順番が変わっても同じ側に入る。
+        let swapped = SealFeatures.assign([atRight, atLeft], minimumJointConfidence: 0)
+        #expect(swapped.left?.joint(.wrist)?.x == 0.45)
+        #expect(swapped.right?.joint(.wrist)?.x == 0.55)
+    }
+
+    @Test("手が 1 つのときは chirality で左右を決める")
+    func oneHandIsAssignedByChirality() {
+        // 比べる相手がいないので、位置では決まらない。
+        let right = SealFeatures.assign(
+            [SyntheticHand.make(chirality: .right, origin: CGPoint(x: 0.2, y: 0.2))],
+            minimumJointConfidence: 0
+        )
+        #expect(right.left == nil)
+        #expect(right.right != nil)
+
+        let left = SealFeatures.assign(
+            [SyntheticHand.make(chirality: .left, origin: CGPoint(x: 0.8, y: 0.2))],
+            minimumJointConfidence: 0
+        )
+        #expect(left.left != nil)
+        #expect(left.right == nil)
+    }
+
+    // MARK: - 包絡
+
+    @Test("手が写っていれば包絡も出る。写っていなければ出ない")
+    func envelopeFollowsTheHands() {
+        #expect(SealFeatures(samples: []).envelope == nil)
+        #expect(SealFeatures(samples: [SyntheticHand.make()]).envelope != nil)
+    }
+
+    @Test("包絡は flattened に envelope. の名前で入る")
+    func envelopeIsFlattenedUnderItsOwnPrefix() {
+        let values = SealFeatures(samples: [SyntheticHand.make()]).flattened()
+        let envelopeKeys = values.keys.filter { $0.hasPrefix(SealFeatures.envelopeKeyPrefix) }
+        #expect(envelopeKeys.contains(SealFeatures.envelopeKeyPrefix + "elongation"))
+        #expect(envelopeKeys.contains(SealFeatures.envelopeKeyPrefix + "compactness"))
     }
 }

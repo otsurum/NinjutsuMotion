@@ -19,6 +19,18 @@ nonisolated struct WeaveRun: Sendable, Equatable {
         case tooAlike(Seal, Seal)
     }
 
+    /// お手本登録のあいだ、いま何を待っているか。
+    ///
+    /// 時間切れの案内（`teachingStalled`）は 90 秒たたないと出ない。そこまで
+    /// 「リングが 0 のまま」しか手がかりが無いと、手が映っていないのか形が違うのか
+    /// 分からないまま待たされる。毎フレーム更新して案内の文言に出す。
+    enum TeachingHint: Sendable, Equatable {
+        /// 手がまだ 1 つも見つかっていない。
+        case lookingForHands
+        /// 手は見えている。形を保ってもらう段階。
+        case holding
+    }
+
     enum Stage: Sendable, Equatable {
         /// 術と印の並びの紹介。
         case briefing
@@ -45,17 +57,25 @@ nonisolated struct WeaveRun: Sendable, Equatable {
     /// 手は見えているのに保持が成立しないまま案内を出すまでの秒数。
     static let unsteadyDelay: TimeInterval = 90
 
-    /// 手が見えなくなってから、貯めた分を捨てるまでの猶予。
+    /// 手が見えなくなってから、案内の文言を切り替えるまでの猶予。
     ///
     /// 印は指が重なる形ばかりで、特徴量を作れないフレームがぱらぱら混ざる。
-    /// 1 フレーム欠けるたびに捨てていると、貯まる前に必ず 0 へ戻ってしまう。
-    /// 本当に手を下ろしたときだけ捨てたいので、ちらつきと区別できる長さにする。
+    /// 1 フレーム欠けるたびに「手が見えません」と出すと、構えている最中ずっと
+    /// 文言が点滅して、かえって何が起きているか分からなくなる。
+    ///
+    /// **貯めを捨てる判断には使わない。** 捨てるのは `attemptRestartGap` を
+    /// 超えたときだけ。1 回の欠けで 1 秒以上ぶんの貯めが消えると、リングが
+    /// 「始まってすぐ終わる」を繰り返して永遠に貯まらない。
     ///
     /// `SealStabilizer.releaseGrace`（0.2 秒）とは別に持つ。あちらは「形が合わなかった」、
     /// こちらは「手がひとつも見つからなかった」で、後者のほうが粗い失敗なので長くとる。
-    static let handsGrace: TimeInterval = 0.3
+    static let handsGrace: TimeInterval = 0.8
 
     /// これより長く手が見えなければ、次に見えたときは「構え直し」とみなす。
+    ///
+    /// **貯めを捨てるのもここ。** 手を下ろしてこれだけ経ったなら、次に見える形は
+    /// さっきまでとは別の構えだと考えてよい。それより短い欠けは、指が重なって
+    /// 特徴量を作れなかっただけとして貯めを残す。
     ///
     /// 保持の時間切れ（`unsteadyDelay`）の数え始めをここで仕切り直す。仕切り直さないと、
     /// 手を下ろしてしばらく置いた人が、構え直した直後に時間切れの案内を受ける。
@@ -71,6 +91,8 @@ nonisolated struct WeaveRun: Sendable, Equatable {
     private(set) var holdProgress: Double = 0
     /// お手本の貯まり具合 0...1。
     private(set) var teachingProgress: Double = 0
+    /// お手本登録のあいだ、いま何を待っているか。画面の案内がこれで言い分ける。
+    private(set) var teachingHint: TeachingHint = .lookingForHands
     /// 期待と違う印が確定したときの、その印。しばらく経つと消える。
     private(set) var mismatch: Seal?
 
@@ -155,18 +177,18 @@ nonisolated struct WeaveRun: Sendable, Equatable {
         teachingSince = since
 
         guard features.handCount > 0 else {
-            // 手を下ろしたら貯めを捨てて撮り直し。移動中の形が混ざったテンプレートは、
-            // 本編でどの印にも当たらなくなる。ただし一瞬の欠けでは捨てない
-            // （指が重なって特徴量を作れないだけのことが多い）。
+            // 一瞬の欠けでは文言を変えない（指が重なって特徴量を作れないだけのことが多い）。
             let flicker = handsLastSeen.map { time - $0 < Self.handsGrace } ?? false
-            if !flicker {
+            teachingHint = flicker ? .holding : .lookingForHands
+
+            // 手が外れているあいだ、貯めた分はすぐには捨てない。数えるのを止めるだけ。
+            // 本当に手を下ろしたとき（構え直しとみなす長さ）にだけ捨てる。
+            if let lastSeen = handsLastSeen, time - lastSeen >= Self.attemptRestartGap {
                 teacher.discard(seal)
                 teachingProgress = 0
-                // しばらく下ろしていたなら、保持の時間切れの数え始めも仕切り直す。
-                // 残したままだと、構え直した直後に時間切れの案内が出る。
-                if let lastSeen = handsLastSeen, time - lastSeen >= Self.attemptRestartGap {
-                    handsFirstSeen = nil
-                }
+                // 保持の時間切れの数え始めも仕切り直す。残したままだと、
+                // 構え直した直後に時間切れの案内が出る。
+                handsFirstSeen = nil
             }
             if time - (handsLastSeen ?? since) >= Self.noHandsDelay {
                 stage = .teachingStalled(.noHands)
@@ -174,6 +196,7 @@ nonisolated struct WeaveRun: Sendable, Equatable {
             return
         }
 
+        teachingHint = .holding
         if handsFirstSeen == nil { handsFirstSeen = time }
         handsLastSeen = time
         teacher.ingest(features, for: seal)
@@ -320,6 +343,7 @@ nonisolated struct WeaveRun: Sendable, Equatable {
         guard case .teaching(let index) = stage, index < jutsu.steps.count else { return }
         teacher.discard(jutsu.steps[index].seal)
         teachingProgress = 0
+        teachingHint = .lookingForHands
         teachingSince = nil
         handsFirstSeen = nil
         handsLastSeen = nil
@@ -328,6 +352,7 @@ nonisolated struct WeaveRun: Sendable, Equatable {
     private mutating func beginTeaching(index: Int) {
         stage = .teaching(index: index)
         teachingProgress = 0
+        teachingHint = .lookingForHands
         teachingSince = nil
         handsFirstSeen = nil
         handsLastSeen = nil
@@ -338,6 +363,7 @@ nonisolated struct WeaveRun: Sendable, Equatable {
         stage = .weaving(index: 0)
         holdProgress = 0
         teachingProgress = 0
+        teachingHint = .lookingForHands
         teachingSince = nil
         handsFirstSeen = nil
         handsLastSeen = nil

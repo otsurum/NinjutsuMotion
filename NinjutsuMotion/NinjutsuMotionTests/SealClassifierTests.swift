@@ -121,6 +121,66 @@ struct SealClassifierTests {
         #expect(SealClassifier.distance(from: partial, to: wideTemplate()) == nil)
     }
 
+    @Test("包絡だけが見えていても、指が隠れたフレームは照合しない")
+    func envelopeDoesNotStandInForHiddenFingers() {
+        // 包絡（`envelope.*`）は関節が 3 点あれば出るので、そろい具合の分子に
+        // 入れてしまうと、指がほとんど見えていない手でもゲートを通ってしまう。
+        // 包絡のキーを 3 つにしてあるのは、**直す前なら通ってしまう**ようにするため。
+        // 包絡を分子に入れる古い計算だと 5/8 = 0.625 で 0.6 を越え、
+        // 外す新しい計算だと関節由来だけで 2/5 = 0.4 になって弾かれる。
+        // キーが 1 つだと古い計算でも 3/6 = 0.5 で弾かれ、修正の有無を区別できない。
+        let envelopeNames = ["elongation", "compactness", "span"]
+            .map { SealFeatures.envelopeKeyPrefix + $0 }
+        var center = wideTemplate().center
+        var tolerance = wideTemplate().tolerance
+        for name in envelopeNames {
+            center[name] = 1.0
+            tolerance[name] = 0.1
+        }
+        let target = SealTemplate(seal: .tiger, center: center, tolerance: tolerance, weight: nil)
+
+        // 関節由来は 5 つ中 2 つしか見えていない。包絡がそろっていても照合しない。
+        var partial = ["a": 1.0, "b": 1.0]
+        for name in envelopeNames {
+            partial[name] = 1.0
+        }
+        #expect(SealClassifier.distance(from: partial, to: target) == nil)
+    }
+
+    @Test("関節由来の特徴がそろっていれば、包絡は距離に効く")
+    func envelopeStillAffectsDistance() throws {
+        var center = wideTemplate().center
+        var tolerance = wideTemplate().tolerance
+        center[SealFeatures.envelopeKeyPrefix + "elongation"] = 1.0
+        tolerance[SealFeatures.envelopeKeyPrefix + "elongation"] = 0.1
+        let target = SealTemplate(seal: .tiger, center: center, tolerance: tolerance, weight: nil)
+
+        let names = ["a", "b", "c", "d", "e"]
+        var matching = Dictionary(uniqueKeysWithValues: names.map { ($0, 1.0) })
+        matching[SealFeatures.envelopeKeyPrefix + "elongation"] = 1.0
+        var offEnvelope = matching
+        offEnvelope[SealFeatures.envelopeKeyPrefix + "elongation"] = 2.0
+
+        let near = try #require(SealClassifier.distance(from: matching, to: target))
+        let far = try #require(SealClassifier.distance(from: offEnvelope, to: target))
+        #expect(near == 0)
+        #expect(far > near, "包絡が外れても距離が動いていない")
+    }
+
+    @Test("包絡しか持たないテンプレートは、包絡だけで照合する")
+    func envelopeOnlyTemplateStillMatches() throws {
+        // 指がどうしても読めない印を永久に当たらなくしない（行き止まりを作らない）。
+        let name = SealFeatures.envelopeKeyPrefix + "elongation"
+        let target = SealTemplate(
+            seal: .tiger,
+            center: [name: 1.0],
+            tolerance: [name: 0.1],
+            weight: nil
+        )
+        let distance = try #require(SealClassifier.distance(from: [name: 1.05], to: target))
+        #expect(distance == 0)
+    }
+
     @Test("隠れた特徴を「ぴったり合っている」とは数えない")
     func missingFeatureIsNotTreatedAsZero() throws {
         // 欠けたぶんを 0 として足すと、隠れているほど距離が縮んで、

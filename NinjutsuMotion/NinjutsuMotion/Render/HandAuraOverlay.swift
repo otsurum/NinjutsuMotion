@@ -9,7 +9,11 @@ struct HandAuraOverlay: View {
     /// 映像の横÷縦。プレビューの切り落としを再現するために要る。
     var sourceAspect: Double
     /// 関節をこの信頼度未満なら描かない。ちらつく点を出さないため。
-    var minimumConfidence: Double = 0.3
+    ///
+    /// **判定に使う床と同じ値を渡す**（`TuningSettings.minimumJointConfidence`）。
+    /// 食い違っていると、画面には見えている骨が判定では無いことになり、
+    /// 「映っているのに進まない」が説明できなくなる。
+    var minimumConfidence: Double
 
     var body: some View {
         Canvas { context, size in
@@ -61,7 +65,7 @@ struct HandAuraOverlay: View {
 
     /// Vision の正規化座標を、プレビューと同じ切り落としをかけて画面座標へ。
     private func position(of name: HandJointName, in hand: HandSample, size: CGSize) -> CGPoint? {
-        guard let joint = hand.joint(name), joint.confidence >= minimumConfidence else { return nil }
+        guard let joint = hand.joint(name, minimumConfidence: minimumConfidence) else { return nil }
         return AspectFill.point(
             normalized: CGPoint(x: joint.x, y: joint.y),
             sourceAspect: sourceAspect,

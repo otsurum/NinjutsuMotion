@@ -67,13 +67,23 @@ nonisolated struct HandSample: Codable, Sendable, Equatable {
     var confidence: Double
     var joints: [HandJointName: JointPoint]
 
-    func joint(_ name: HandJointName) -> JointPoint? { joints[name] }
+    /// 関節 1 つ。`minimumConfidence` 未満の関節は無かったことにする。
+    ///
+    /// 床を既定値 0 の引数にしてあるのは、**定義を 1 本に保つ**ため。
+    /// 記録した JSON を床を変えて測り直す経路（`HandRecording.features`）と、
+    /// 本編の経路（`SealRecognizer`）が同じ入口を通る。
+    func joint(_ name: HandJointName, minimumConfidence: Double = 0) -> JointPoint? {
+        guard let joint = joints[name], joint.confidence >= minimumConfidence else { return nil }
+        return joint
+    }
 
     /// 手の大きさの基準。手首から中指の付け根までを 1 とみなし、
     /// 他の距離をこれで割ることで手の大小と前後位置の差を吸収する。
-    var scale: Double {
-        guard let wrist = joint(.wrist), let middleMCP = joint(.middleMCP) else { return 0 }
+    ///
+    /// 信頼できない手首で正規化すると、すべての距離が巻き添えで狂う。床を通す。
+    func scale(minimumConfidence: Double = 0) -> Double {
+        guard let wrist = joint(.wrist, minimumConfidence: minimumConfidence),
+              let middleMCP = joint(.middleMCP, minimumConfidence: minimumConfidence) else { return 0 }
         return JointPoint.distance(wrist, middleMCP)
     }
-
 }

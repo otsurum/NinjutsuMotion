@@ -58,7 +58,13 @@ struct RootView: View {
         }
         .ignoresSafeArea()
         .overlay {
-            HandAuraOverlay(hands: camera.hands, sourceAspect: camera.sourceAspect)
+            HandAuraOverlay(
+                hands: camera.hands,
+                sourceAspect: camera.sourceAspect,
+                // 判定と同じ床で間引く。食い違っていると、画面には見えている骨が
+                // 判定では無いことになり、「映っているのに進まない」が説明できない。
+                minimumConfidence: camera.settings.minimumJointConfidence
+            )
                 .ignoresSafeArea()
         }
     }
@@ -110,6 +116,20 @@ private struct WeaveStageView: View {
         }
     }
 
+    /// お手本登録の見出し。いま何を待っているかで言い分ける。
+    ///
+    /// 時間切れの案内（`teachingStalled`）は 90 秒たたないと出ない。そこまで
+    /// 「リングが 0 のまま」しか手がかりが無いと、手が映っていないのか形が違うのかが
+    /// 分からないまま待たされる。
+    private var teachingHeadline: String {
+        switch run.teachingHint {
+        case .lookingForHands:
+            String(localized: "I cannot see your hands yet. Hold them up in front of the camera.")
+        case .holding:
+            String(localized: "Hold this seal so I can learn how your hands make it.")
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         switch run.stage {
@@ -129,7 +149,7 @@ private struct WeaveStageView: View {
                     step: step,
                     progress: run.teachingProgress,
                     progressCaption: String(localized: "learning"),
-                    headline: String(localized: "Hold this seal so I can learn how your hands make it."),
+                    headline: teachingHeadline,
                     // お手本の段階にも抜け道を残す。フレームが 1 枚も届かない
                     // （別のアプリにカメラを取られた、セッションが中断した）ときは
                     // 時間切れの案内そのものが出ないので、ボタンだけが頼りになる。
@@ -529,7 +549,10 @@ private struct RecordingPanel: View {
             return "nothing recorded — check the camera is seeing your hands"
         }
         let seals = camera.recognizableSeals.count
-        return "templates: \(seals) · hands: \(camera.hands.count)"
+        // hands と usable を並べて出す。密着した印で usable だけが 0 なら、
+        // Vision は手を返していて特徴量の側で落としている、と切り分けられる。
+        return "templates: \(seals) · hands: \(camera.detectedHandCount)"
+            + " / joints: \(camera.returnedJointCount) / usable: \(camera.usableHandCount)"
             + " · \(rate)/s · vision failures: \(camera.visionFailureCount)"
     }
 }

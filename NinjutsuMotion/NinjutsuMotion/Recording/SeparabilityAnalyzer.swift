@@ -137,11 +137,20 @@ nonisolated enum SeparabilityAnalyzer {
 nonisolated extension SeparabilityAnalyzer {
 
     /// 記録 1 本を集計する。ラベルの無い記録は対象外。
-    static func measure(_ recording: HandRecording) -> SealMeasurement? {
+    ///
+    /// 床の既定を本編と同じ値にしてあるのは、**集計と本編を別の条件で測らない**ため。
+    /// 別の値を渡せるようにしてあるのは、撮り直さずに床を振って比べられるようにするため
+    /// （記録には素の信頼度がそのまま入っている）。
+    static func measure(
+        _ recording: HandRecording,
+        minimumJointConfidence: Double = TuningSettings.default.minimumJointConfidence
+    ) -> SealMeasurement? {
         guard let seal = recording.label else { return nil }
 
         // 手が 1 つも写っていないフレームは検出率の分母にだけ数え、分子には入れない。
-        let usable = recording.features().filter { $0.handCount > 0 }
+        let usable = recording
+            .features(minimumJointConfidence: minimumJointConfidence)
+            .filter { $0.handCount > 0 }
         return measure(usable: usable, seal: seal, frameCount: recording.frames.count)
     }
 

@@ -73,6 +73,16 @@ final class CameraController {
     private(set) var visionFailureCount = 0
     /// 判定に使える印。お手本を登録するまでは空。
     private(set) var recognizableSeals: [Seal] = []
+    /// 直近フレームで Vision が返した手の数。
+    ///
+    /// 次の 3 つは**切り分けのため**に出す。両手を密着させた印でリングが進まないとき、
+    /// 「Vision がそもそも手を返していない」のか「返しているが特徴量で落としている」のかは
+    /// これを見ないと分からず、次に何を直すかが決められない。
+    private(set) var detectedHandCount = 0
+    /// 直近フレームで Vision が返した関節の数（両手ぶんの合計、信頼度の床を通す前）。
+    private(set) var returnedJointCount = 0
+    /// そのうち特徴量を作れた手の数。
+    private(set) var usableHandCount = 0
     #endif
 
     let settings: TuningSettings
@@ -167,6 +177,9 @@ final class CameraController {
         hands = []
         #if DEBUG
         measuredDetectionRate = 0
+        detectedHandCount = 0
+        returnedJointCount = 0
+        usableHandCount = 0
         #endif
     }
 
@@ -311,6 +324,8 @@ final class CameraController {
                 let observation = await recognizer.process(samples: detection.samples, at: time)
                 if Task.isCancelled { return }
 
+                noteHandCounts(detection, observation)
+
                 // 本編への移行はここでは起きない。お手本がそろっても `.taught` で
                 // 止まり、本編へ移るのは画面の操作から。
                 let stageBefore = run.stage
@@ -341,9 +356,22 @@ final class CameraController {
         }
         if failed { visionFailureCount += 1 }
     }
+    /// 手と関節がどこまで来ているかを控える。
+    private func noteHandCounts(
+        _ detection: HandPoseDetector.Detection,
+        _ observation: SealRecognizer.Observation
+    ) {
+        detectedHandCount = detection.samples.count
+        returnedJointCount = detection.samples.reduce(0) { $0 + $1.joints.count }
+        usableHandCount = observation.features.handCount
+    }
     #else
     /// リリースビルドでは計測値を持たない。読み手は開発用の操作盤だけなので。
     private func noteDiagnostics(at time: TimeInterval, previous: TimeInterval?, failed: Bool) {}
+    private func noteHandCounts(
+        _ detection: HandPoseDetector.Detection,
+        _ observation: SealRecognizer.Observation
+    ) {}
     #endif
 
     #if DEBUG

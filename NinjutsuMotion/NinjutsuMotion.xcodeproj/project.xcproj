@@ -71,8 +71,7 @@
         "SWIFT_VERSION": "6.0",
         "TARGETED_DEVICE_FAMILY": "1,2",
       },
-    },
-    {
+    }, {
       "name": "NinjutsuMotionTests",
       "id": "000000000000000100000001",
       "product": "Products/NinjutsuMotionTests.xctest",

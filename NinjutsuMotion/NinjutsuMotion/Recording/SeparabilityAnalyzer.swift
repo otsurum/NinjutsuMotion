@@ -77,16 +77,30 @@ nonisolated enum SeparabilityAnalyzer {
         return best
     }
 
+    /// 許容幅の下限。**ばらつきの無い印を、当たらない印にしないため。**
+    ///
+    /// 許容幅はばらつき（四分位範囲）の定数倍で作る。ところが、両手を組んでじっと
+    /// 保てる印ほどお手本中のばらつきが小さく、許容幅がほぼ 0 になる。距離は
+    /// 「はみ出し ÷ 許容幅」なので、0 に近い許容幅はほんのわずかな違いを何十倍にも
+    /// 拡大する。特徴が数十ある中で 1 つでもそうなると平均が跳ね上がり、その印だけ
+    /// 当たらなくなる。**きれいに撮れた印ほど当たらない**という逆転が起きていた。
+    ///
+    /// 特徴量はどれも手の大きさで正規化してあって、おおむね 0...2 の幅に収まる
+    /// （伸び具合は 0...1、隣の指の開きはラジアン、向きは単位ベクトルの成分）。
+    /// そこへの 0.05 なので、隣の印と混ざるほどには広げない。
+    static let minimumTolerance = 0.05
+
     /// 計測からテンプレートを作る。
     ///
-    /// 許容幅はばらつきの定数倍。広げるほど通りやすくなるが、隣の印と混ざりやすくなる。
+    /// 許容幅はばらつきの定数倍で、下限は `minimumTolerance`。
+    /// 広げるほど通りやすくなるが、隣の印と混ざりやすくなる。
     static func template(
         from measurement: SealMeasurement,
         toleranceMultiplier: Double = 1.5
     ) -> SealTemplate {
         var tolerance: [String: Double] = [:]
         for (name, value) in measurement.spread {
-            tolerance[name] = value * toleranceMultiplier
+            tolerance[name] = max(value * toleranceMultiplier, minimumTolerance)
         }
         return SealTemplate(
             seal: measurement.seal,
@@ -191,7 +205,7 @@ nonisolated extension SeparabilityAnalyzer {
     static func report(
         for measurements: [SealMeasurement],
         minimumDetectionRate: Double = 0.8,
-        minimumSeparation: Double = 1.5,
+        minimumSeparation: Double = 1.0,
         limit: Int = 6
     ) -> Report {
         var selected: [SealMeasurement] = []

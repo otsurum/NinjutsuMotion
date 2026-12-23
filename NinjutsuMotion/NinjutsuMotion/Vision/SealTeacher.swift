@@ -12,6 +12,11 @@ nonisolated struct SealTeacher: Sendable, Equatable {
     let requiredFrameCount: Int
     /// この分離度を下回る組は「見分けられない」とみなす。
     /// 値は Phase 2 の採用判定（`SeparabilityAnalyzer.report`）と揃えてある。
+    ///
+    /// 1.0 は「中心の差がばらつきの和とちょうど同じ」。両手を組む印どうし
+    /// （Bird と Boar）がここで止まって先へ進めなかったので、1.5 から下げた。
+    /// 下げたぶん、見分けの難しい組も本編に入る。取り違えるなら、しきい値を
+    /// もう一段下げるのではなく、分ける特徴を足すほうで直す。
     let minimumSeparation: Double
 
     /// 撮っている途中の印の、生の特徴量。要るフレーム数に届いたら集計して捨てる。
@@ -24,7 +29,7 @@ nonisolated struct SealTeacher: Sendable, Equatable {
 
     init(
         requiredFrameCount: Int = 30,
-        minimumSeparation: Double = 1.5,
+        minimumSeparation: Double = 1.0,
         learned: [SealMeasurement] = []
     ) {
         self.requiredFrameCount = max(1, requiredFrameCount)

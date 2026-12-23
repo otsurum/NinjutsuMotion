@@ -240,4 +240,30 @@ struct SealClassifierTests {
         #expect(library.recognizableSeals == [.tiger, .horse])
         #expect(SealTemplateLibrary.empty.recognizableSeals.isEmpty)
     }
+
+    @Test("お手本でじっと保てた印でも、わずかにずれた手なら当たる")
+    func steadyTemplateStillMatchesSlightlyDifferentHand() throws {
+        // お手本のあいだほとんど動かなかった印（両手を組む形がこうなる）。
+        // ばらつきがほぼ無いので、許容幅は下限で決まる。
+        let measurement = SealMeasurement(
+            seal: .boar,
+            frameCount: 30,
+            usableFrameCount: 30,
+            center: ["left.straightness.index": 0.30, "right.straightness.index": 0.30],
+            spread: ["left.straightness.index": 0.001, "right.straightness.index": 0.001]
+        )
+        let classifier = SealClassifier(
+            library: SealTemplateLibrary(
+                templates: [SeparabilityAnalyzer.template(from: measurement)]
+            )
+        )
+
+        // 同じ形を結んでも、本編ではこの程度はずれる。
+        let match = try #require(classifier.match(for: [
+            "left.straightness.index": 0.32,
+            "right.straightness.index": 0.33
+        ]))
+        #expect(match.seal == .boar)
+        #expect(match.confidence >= TuningSettings.default.minimumConfidence)
+    }
 }

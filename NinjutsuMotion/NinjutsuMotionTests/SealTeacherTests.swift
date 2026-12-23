@@ -124,4 +124,37 @@ struct SealTeacherTests {
         teacher.discard(.ram)
         #expect(teacher.isComplete(for: .ram))
     }
+
+    /// 特徴量 1 つだけの集計。分離度のしきい値を直接確かめるために使う。
+    private func measurement(_ seal: Seal, center: Double, spread: Double) -> SealMeasurement {
+        SealMeasurement(
+            seal: seal,
+            frameCount: 30,
+            usableFrameCount: 30,
+            center: ["right.straightness.index": center],
+            spread: ["right.straightness.index": spread]
+        )
+    }
+
+    @Test("中心の差がばらつきの和ぶんあれば、見分けられる組として通す")
+    func pairSeparatedByOneSpreadSumIsDistinguishable() {
+        // 中心の差 0.12 ÷ ばらつきの和 0.10 = 1.2。
+        // しきい値が 1.5 だったころは、両手を組む印どうしがここで止まっていた。
+        let subject = SealTeacher(learned: [
+            measurement(.bird, center: 0.30, spread: 0.05),
+            measurement(.boar, center: 0.42, spread: 0.05)
+        ])
+        #expect(subject.indistinguishablePair() == nil)
+    }
+
+    @Test("ばらつきの和に届かないほど近い組は、やはり見分けられない")
+    func pairCloserThanOneSpreadSumIsStillRejected() throws {
+        // 中心の差 0.08 ÷ ばらつきの和 0.10 = 0.8。
+        let subject = SealTeacher(learned: [
+            measurement(.bird, center: 0.30, spread: 0.05),
+            measurement(.boar, center: 0.38, spread: 0.05)
+        ])
+        let pair = try #require(subject.indistinguishablePair())
+        #expect(pair == (.bird, .boar))
+    }
 }

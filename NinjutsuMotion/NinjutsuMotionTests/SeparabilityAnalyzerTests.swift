@@ -188,5 +188,27 @@ struct SeparabilityAnalyzerTests {
         #expect(measured.usableFrameCount == 5)
         #expect(abs(measured.detectionRate - 0.5) < 0.0001)
     }
+
+    @Test("ばらつきがほとんど無い印でも、許容幅は下限を下回らない")
+    func templateFloorsToleranceForSteadySeals() throws {
+        // 両手を組んでじっと保てる印は、お手本のあいだほとんど動かない。
+        // ばらつきの定数倍だけで決めると、許容幅が 0 に近づいて当たらなくなる。
+        let template = SeparabilityAnalyzer.template(
+            from: measurement(.boar, center: 0.30, spread: 0.001),
+            toleranceMultiplier: 1.5
+        )
+        let tolerance = try #require(template.tolerance["right.straightness.index"])
+        #expect(tolerance == SeparabilityAnalyzer.minimumTolerance)
+    }
+
+    @Test("ばらつきが下限より大きければ、許容幅はばらつきで決まる")
+    func templateKeepsToleranceAboveTheFloor() throws {
+        let template = SeparabilityAnalyzer.template(
+            from: measurement(.boar, center: 0.30, spread: 0.08),
+            toleranceMultiplier: 1.5
+        )
+        let tolerance = try #require(template.tolerance["right.straightness.index"])
+        #expect(abs(tolerance - 0.12) < 0.0001)
+    }
 }
 #endif

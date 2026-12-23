@@ -52,7 +52,7 @@ nonisolated extension Jutsu {
             Step(
                 seal: .boar,
                 phase: String(localized: "Water"),
-                instruction: String(localized: "Hold both forearms level, backs of the hands up, and press your knuckles together.")
+                instruction: String(localized: "Curl your fingers, press the knuckles together with the backs of your hands out, and tilt your hands apart into a V.")
             ),
         ]
     )

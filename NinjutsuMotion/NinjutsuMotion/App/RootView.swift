@@ -494,6 +494,9 @@ private struct DeveloperTools: View {
 ///
 /// Phase 2 の計測はここから記録して、書き出した JSON を
 /// `SeparabilityAnalyzer` にかけて採用する印を決める。
+///
+/// お手本の撮り直しもここに置いてある。消える対象（`templates:` の数）が
+/// すぐ上の行に出ているので、効いたかどうかを同じ場所で確かめられる。
 private struct RecordingPanel: View {
     let camera: CameraController
     @State private var label: Seal = .rat
@@ -527,6 +530,15 @@ private struct RecordingPanel: View {
 
             Text(status)
                 .font(.caption.monospacedDigit())
+
+            // 判定がずれたときに、紹介へ戻らずその場から撮り直す。
+            // 覚えた印と保存した集計を捨てるので、破壊的な見た目にしてある。
+            Button("Reset templates and teach again", role: .destructive) {
+                camera.teachEverySealAgainFromAnyStage()
+            }
+            .buttonStyle(.bordered)
+            .font(.caption)
+            .disabled(camera.isRecording)
 
             if !camera.savedRecordings.isEmpty {
                 ShareLink(items: camera.savedRecordings) {

@@ -313,6 +313,45 @@ struct WeaveRunTests {
         #expect(run.library.templates.isEmpty)
     }
 
+    @Test("結ぶ最中は、利用者向けの撮り直しを受け付けない")
+    func teachingEverySealAgainIsIgnoredWhileWeaving() {
+        var source = SealTeacher(requiredFrameCount: 1)
+        source.ingest(handObservation().features, for: .ram)
+
+        var run = WeaveRun(
+            jutsu: jutsu,
+            teacher: SealTeacher(requiredFrameCount: 1, learned: source.taughtMeasurements)
+        )
+        run.weaveByHand()
+        run.teachEverySealAgain()
+
+        // 結んでいる最中に覚えた印が消えるのは破壊的すぎる。紹介まで戻ってから。
+        #expect(run.stage == .weaving(index: 0))
+        #expect(run.taughtCount == 1)
+    }
+
+    @Test("開発用の撮り直しは、結ぶ最中でも覚えた印を捨てて最初から")
+    func debugTeachingRestartFromWeaving() {
+        var source = SealTeacher(requiredFrameCount: 1)
+        source.ingest(handObservation().features, for: .ram)
+
+        var run = WeaveRun(
+            jutsu: jutsu,
+            teacher: SealTeacher(requiredFrameCount: 1, learned: source.taughtMeasurements)
+        )
+        run.weaveByHand()
+        // 保持が進みかけたところから撮り直す。進みが残らないことまで見る。
+        run.ingest(observation(.charging(seal: .ram, progress: 0.5)), at: 1)
+        #expect(run.holdProgress > 0)
+
+        run.teachEverySealAgainFromAnyStage()
+
+        #expect(run.stage == .teaching(index: 0))
+        #expect(run.taughtCount == 0)
+        #expect(run.library.templates.isEmpty)
+        #expect(run.holdProgress == 0)
+    }
+
     @Test("撮っている途中の印は、画面の操作で先へ行ってもテンプレートに入らない")
     func tappingAheadDoesNotShipHalfTaughtSeals() {
         var run = WeaveRun(jutsu: jutsu, teacher: SealTeacher(requiredFrameCount: 10))

@@ -210,6 +210,21 @@ final class CameraController {
         apply { $0.teachEverySealAgain() }
     }
 
+    #if DEBUG
+    /// 覚えた印を全部捨てて、1 つ目のお手本から撮り直す。**開発ビルドだけ。**
+    ///
+    /// 判定のずれは本編の最中にしか分からないので、紹介まで戻らずにその場から
+    /// 撮り直せるようにする。`apply` を通すので、端末に残した集計も空で上書きされる。
+    ///
+    /// 判定器のテンプレートもここで空に戻す。`run` を戻すだけだと、本編で使っていた
+    /// テンプレートが判定器に残り、操作盤の `templates:` も古い数のままになって、
+    /// **撮り直しが効いたのかどうかが読めない**。
+    func teachEverySealAgainFromAnyStage() {
+        apply { $0.teachEverySealAgainFromAnyStage() }
+        installTaughtLibrary()
+    }
+    #endif
+
     /// 覚えた印を確かめたあと、次のお手本（または本編）へ進む。
     func continueTeaching() {
         apply { $0.continueTeaching() }
@@ -260,7 +275,11 @@ final class CameraController {
     private func installTaughtLibraryIfEntering(weavingFrom before: WeaveRun.Stage) {
         guard case .weaving = run.stage else { return }
         if case .weaving = before { return }
+        installTaughtLibrary()
+    }
 
+    /// いま覚えているお手本を判定器へ渡す。
+    private func installTaughtLibrary() {
         let library = run.library
         Task { [weak self] in
             guard let self else { return }

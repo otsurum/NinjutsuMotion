@@ -300,8 +300,7 @@ nonisolated struct WeaveRun: Sendable, Equatable {
     mutating func retryTeaching() {
         guard case .teachingStalled(let failure) = stage else { return }
         if case .tooAlike = failure {
-            teacher.reset()
-            beginTeaching(index: 0)
+            resetAndTeachFromFirst()
         } else {
             resumeTeaching(from: 0)
         }
@@ -310,6 +309,26 @@ nonisolated struct WeaveRun: Sendable, Equatable {
     /// 紹介から、覚えてある印を捨てて最初の印から撮り直す。
     mutating func teachEverySealAgain() {
         guard case .briefing = stage else { return }
+        resetAndTeachFromFirst()
+    }
+
+    #if DEBUG
+    /// 段階を問わず、覚えた印を捨てて 1 つ目から撮り直す。**開発ビルドだけ。**
+    ///
+    /// 判定がずれていることに気づくのは本編の最中なので、紹介まで戻らずにその場から
+    /// 撮り直せるようにする。利用者向けの `teachEverySealAgain()` は紹介でしか
+    /// 受け付けない（結んでいる最中に覚えた印が消えるのは破壊的すぎる）ので、
+    /// **段階の制限だけを外した別の口**にしてある。捨てる範囲は同じ。
+    mutating func teachEverySealAgainFromAnyStage() {
+        resetAndTeachFromFirst()
+    }
+    #endif
+
+    /// 覚えてある印を捨てて、1 つ目の印から撮り直す。段階は見ない。
+    ///
+    /// 近すぎる組ができたときの撮り直し（`retryTeaching()`）と同じ中身。1 つだけ
+    /// 撮り直してもまた近い組になりやすいので、どの入口からでも全部捨てる。
+    private mutating func resetAndTeachFromFirst() {
         teacher.reset()
         beginTeaching(index: 0)
     }
@@ -351,6 +370,9 @@ nonisolated struct WeaveRun: Sendable, Equatable {
 
     private mutating func beginTeaching(index: Int) {
         stage = .teaching(index: index)
+        // 結ぶ段階から戻ってくる経路（開発用の撮り直し）があるので、保持の進みも戻す。
+        // 残したままだと、次に本編へ入ったときリングが途中から始まって見える。
+        holdProgress = 0
         teachingProgress = 0
         teachingHint = .lookingForHands
         teachingSince = nil

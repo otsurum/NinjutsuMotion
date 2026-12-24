@@ -118,13 +118,18 @@ struct SealStabilizerTests {
         #expect(subject.ingest(.snake, at: at + frame * 2) == .held(seal: .snake))
     }
 
-    @Test("途中で別の印に変わると溜めはやり直しになる")
-    func switchingCandidateRestartsProgress() {
+    @Test("別の印が 1 枚混ざっても、溜めは残る")
+    func oneForeignFrameKeepsTheCharge() {
         var subject = stabilizer()
-        feed(&subject, .rat, from: 0, for: 0.25)
-        expectCharging(subject.ingest(.ox, at: 0.3), .ox, 0)
-        // 元の印に戻っても、溜めた 0.25 秒は戻らない。
-        expectCharging(subject.ingest(.rat, at: 0.35), .rat, 0)
+        feed(&subject, .tiger, from: 0, for: 0.2)
+
+        // 手が少しずれたフレーム。最寄りが隣の印へ飛んでも、溜めを捨てない。
+        // 1 枚で 0 に戻していたころは、揺れているあいだ永遠に確定しなかった。
+        expectCharging(subject.ingest(.horse, at: 0.25), .tiger, 0.2 / 0.35)
+
+        // 戻ってきたら続きから溜まる。混ざった 1 枚ぶんは数えない（0.3 は据え置き）。
+        let at = lock(&subject, .tiger, from: 0.3)
+        #expect(abs(at - 0.45) <= frame, "確定が \(at) 秒。残り 0.15 秒ぶんの 0.45 秒のはず")
     }
 
     // MARK: - 取りこぼし
@@ -162,18 +167,48 @@ struct SealStabilizerTests {
         expectCharging(subject.ingest(nil, at: 0.4), .tiger, 0.3 / 0.35)
     }
 
-    @Test("猶予を超えて取れないままなら、溜めを捨てる")
-    func dropsTheChargeAfterTheGrace() {
+    @Test("猶予を過ぎたら溜めは減り、尽きたら捨てられる")
+    func dropsTheChargeOnceItDrainsAway() {
         var subject = stabilizer()
         feed(&subject, .tiger, from: 0, for: 0.1)
+        // 次の 1 枚が 0.21 秒後。猶予を過ぎているので、その経過ぶん（0.21 秒）を引く。
+        // 溜めは 0.1 秒ぶんしか無いので、ここで尽きる。
         #expect(subject.ingest(nil, at: 0.1 + 0.2 + margin) == .idle)
     }
 
-    @Test("別の印が取れたら、猶予を待たずに乗り換える")
-    func switchesImmediatelyToAnotherSeal() {
+    @Test("猶予を過ぎても一度に捨てず、減らしながら候補を保つ")
+    func drainsInsteadOfWipingAfterTheGrace() {
+        var subject = stabilizer()
+        feed(&subject, .tiger, from: 0, for: 0.3)
+
+        // 猶予の内側（0.2 秒）は据え置き。
+        expectCharging(feed(&subject, nil, from: 0.35, for: 0.1), .tiger, 0.3 / 0.35)
+        // 0.5 秒ちょうどは猶予の境界なので踏まない（0.5 - 0.3 が丸めでどちらに転ぶか決まらない）。
+        // 過ぎたら 1 枚につき、そのフレームぶんの経過を引く。
+        // 候補ごと捨てていたころは、ここが .idle でリングが 0 に戻っていた。
+        expectCharging(subject.ingest(nil, at: 0.55), .tiger, 0.2 / 0.35)
+        expectCharging(subject.ingest(nil, at: 0.6), .tiger, 0.15 / 0.35)
+
+        // 戻ってきたら続きから。そのフレームぶんは減るだけで足さない。
+        expectCharging(subject.ingest(.tiger, at: 0.65), .tiger, 0.1 / 0.35)
+        let at = lock(&subject, .tiger, from: 0.7)
+        #expect(abs(at - 0.95) <= frame, "確定が \(at) 秒。残り 0.25 秒ぶんの 0.95 秒のはず")
+    }
+
+    @Test("別の印の溜めが上回ったら乗り換える")
+    func switchesOnceTheOtherSealOutlasts() {
         var subject = stabilizer()
         feed(&subject, .tiger, from: 0, for: 0.1)
-        expectCharging(subject.ingest(.horse, at: 0.15), .horse, 0)
+
+        // 形を変えた直後は、まだ前の印のほうが溜まっている。
+        expectCharging(subject.ingest(.horse, at: 0.15), .tiger, 0.1 / 0.35)
+        expectCharging(subject.ingest(.horse, at: 0.2), .tiger, 0.1 / 0.35)
+        // 追いついた時点で乗り換わる（同点なら、いま見えているほうを採る）。
+        expectCharging(subject.ingest(.horse, at: 0.25), .horse, 0.1 / 0.35)
+
+        // 乗り換えで出遅れない。新しい印は最初に見えた 0.15 秒から数えて確定する。
+        let at = lock(&subject, .horse, from: 0.3)
+        #expect(abs(at - 0.5) <= frame, "確定が \(at) 秒。0.15 秒から 0.35 秒ぶんの 0.5 秒のはず")
     }
 
     // MARK: - フレームが届かない隙間
@@ -230,6 +265,18 @@ struct SealStabilizerTests {
         let at = lock(&subject, .ram)
         // 別の印が取れたら、猶予を待たずに確定を解いて同じフレームで乗り換える。
         expectCharging(subject.ingest(.monkey, at: at + frame), .monkey, 0)
+    }
+
+    @Test("溜めが同点なら、いま見えている印、次に名前の順で決まる")
+    func breaksTiesByWhatIsVisibleThenByName() {
+        var subject = stabilizer()
+        // どちらも 0 のまま。いま見えているほうを出す。
+        expectCharging(subject.ingest(.boar, at: 0), .boar, 0)
+        expectCharging(subject.ingest(.rat, at: frame), .rat, 0)
+
+        // どちらも見えていないフレームでは名前の順（boar < rat）。辞書の並びは呼ぶたびに
+        // 変わるので、決め方を置いておかないとリングの印がちらつく。
+        expectCharging(subject.ingest(nil, at: frame * 2), .boar, 0)
     }
 
     @Test("該当なしが続くあいだは idle のまま")

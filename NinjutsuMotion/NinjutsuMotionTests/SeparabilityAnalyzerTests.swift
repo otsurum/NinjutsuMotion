@@ -194,7 +194,7 @@ struct SeparabilityAnalyzerTests {
         // 両手を組んでじっと保てる印は、お手本のあいだほとんど動かない。
         // ばらつきの定数倍だけで決めると、許容幅が 0 に近づいて当たらなくなる。
         let template = SeparabilityAnalyzer.template(
-            from: measurement(.boar, center: 0.30, spread: 0.001),
+            from: measurement(.ram, center: 0.95, spread: 0.001),
             toleranceMultiplier: 1.5
         )
         let tolerance = try #require(template.tolerance["right.straightness.index"])
@@ -204,11 +204,60 @@ struct SeparabilityAnalyzerTests {
     @Test("ばらつきが下限より大きければ、許容幅はばらつきで決まる")
     func templateKeepsToleranceAboveTheFloor() throws {
         let template = SeparabilityAnalyzer.template(
-            from: measurement(.boar, center: 0.30, spread: 0.08),
+            from: measurement(.ram, center: 0.95, spread: 0.08),
             toleranceMultiplier: 1.5
         )
         let tolerance = try #require(template.tolerance["right.straightness.index"])
         #expect(abs(tolerance - 0.12) < 0.0001)
+    }
+
+    @Test("握った指の許容幅は、伸ばした指より広い下限で決まる")
+    func templateFloorsCurledFingersWider() throws {
+        // 握りの深さは結び直すたびにずれる。お手本 1 回ぶんのばらつきでは測れない。
+        let curled = SeparabilityAnalyzer.template(
+            from: measurement(.boar, center: 0.30, spread: 0.001),
+            toleranceMultiplier: 1.5
+        )
+        let curledTolerance = try #require(curled.tolerance["right.straightness.index"])
+        #expect(curledTolerance == SeparabilityAnalyzer.curledFingerTolerance)
+
+        // 伸ばした指の側は広げない。握る印と人差し指を立てる印を分ける手がかりなので。
+        let straight = SeparabilityAnalyzer.template(
+            from: measurement(.ram, center: 0.95, spread: 0.001),
+            toleranceMultiplier: 1.5
+        )
+        let straightTolerance = try #require(straight.tolerance["right.straightness.index"])
+        #expect(straightTolerance == SeparabilityAnalyzer.minimumTolerance)
+    }
+
+    @Test("握っているかどうかは、伸び具合の境目で切り替わる")
+    func templateSwitchesTheFloorAtTheCurledBoundary() throws {
+        let threshold = SeparabilityAnalyzer.curledStraightness
+        let curled = SeparabilityAnalyzer.template(
+            from: measurement(.boar, center: threshold - 0.01, spread: 0.001),
+            toleranceMultiplier: 1.5
+        )
+        let curledTolerance = try #require(curled.tolerance["right.straightness.index"])
+        #expect(curledTolerance == SeparabilityAnalyzer.curledFingerTolerance)
+
+        let straight = SeparabilityAnalyzer.template(
+            from: measurement(.boar, center: threshold + 0.01, spread: 0.001),
+            toleranceMultiplier: 1.5
+        )
+        let straightTolerance = try #require(straight.tolerance["right.straightness.index"])
+        #expect(straightTolerance == SeparabilityAnalyzer.minimumTolerance)
+    }
+
+    @Test("握った指でも、ばらつきが下限より大きければばらつきで決まる")
+    func templateKeepsCurledToleranceAboveTheWiderFloor() throws {
+        // この 1 件は下限を広げる前でも通る（0.2 × 1.5 がどちらの下限も上回る）。
+        // 効きめの根拠ではなく、下限を広げたせいでばらつきを潰していないかを見る。
+        let template = SeparabilityAnalyzer.template(
+            from: measurement(.boar, center: 0.30, spread: 0.2),
+            toleranceMultiplier: 1.5
+        )
+        let tolerance = try #require(template.tolerance["right.straightness.index"])
+        #expect(abs(tolerance - 0.3) < 0.0001)
     }
 }
 #endif

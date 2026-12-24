@@ -90,9 +90,28 @@ nonisolated enum SeparabilityAnalyzer {
     /// そこへの 0.05 なので、隣の印と混ざるほどには広げない。
     static let minimumTolerance = 0.05
 
+    /// 握った指の許容幅の下限。**緩く握っただけで印が成立しなくなるのを防ぐ。**
+    ///
+    /// ばらつき（四分位範囲）が測っているのは「1 回の構えをどれだけ静かに保てたか」
+    /// だけで、あとで同じ印を結び直したときのずれは入らない。握りの深さはその差が
+    /// 大きい代表で、お手本より少し緩く握るたびに当たらなくなっていた
+    /// （実機で出たのは両手とも握る Boar。握る指が 8 本あるぶん、1 本あたりの
+    /// はみ出しが小さくても距離の平均が上がるため、と見ている）。
+    ///
+    /// 伸び具合は握ると 0.3 前後、伸ばすと 1 に近い。0.2 は「緩く握った拳」までを
+    /// 認めて「半開きの手」は認めない幅。**当て推量なので次の実測で確かめる。**
+    static let curledFingerTolerance = 0.2
+
+    /// この伸び具合を下回る指を「握っている」とみなす。
+    ///
+    /// **伸ばした指の側は広げない。** 伸びているか握っているかは、握る印と
+    /// 人差し指を立てる印を分ける主な手がかりなので、そこを緩めると取り違える。
+    static let curledStraightness = 0.7
+
     /// 計測からテンプレートを作る。
     ///
-    /// 許容幅はばらつきの定数倍で、下限は `minimumTolerance`。
+    /// 許容幅はばらつきの定数倍で、下限は `minimumTolerance`
+    /// （握った指だけ `curledFingerTolerance`）。
     /// 広げるほど通りやすくなるが、隣の印と混ざりやすくなる。
     static func template(
         from measurement: SealMeasurement,
@@ -100,7 +119,10 @@ nonisolated enum SeparabilityAnalyzer {
     ) -> SealTemplate {
         var tolerance: [String: Double] = [:]
         for (name, value) in measurement.spread {
-            tolerance[name] = max(value * toleranceMultiplier, minimumTolerance)
+            let lowerBound = isCurledFinger(name, in: measurement)
+                ? curledFingerTolerance
+                : minimumTolerance
+            tolerance[name] = max(value * toleranceMultiplier, lowerBound)
         }
         return SealTemplate(
             seal: measurement.seal,
@@ -108,6 +130,16 @@ nonisolated enum SeparabilityAnalyzer {
             tolerance: tolerance,
             weight: nil
         )
+    }
+
+    /// 握った指の伸び具合か。許容幅の下限を分けるのに使う。
+    ///
+    /// 中心値で見るので、お手本でその指を握っていた印だけが広がる。
+    /// 伸ばしていた指は、同じ名前の特徴でも下限は `minimumTolerance` のまま。
+    private static func isCurledFinger(_ name: String, in measurement: SealMeasurement) -> Bool {
+        guard name.contains(SealFeatures.straightnessKeyInfix),
+              let center = measurement.center[name] else { return false }
+        return center < curledStraightness
     }
 
     // MARK: - 統計

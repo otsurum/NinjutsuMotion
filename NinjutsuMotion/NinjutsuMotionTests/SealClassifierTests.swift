@@ -246,6 +246,32 @@ struct SealClassifierTests {
         // お手本のあいだほとんど動かなかった印（両手を組む形がこうなる）。
         // ばらつきがほぼ無いので、許容幅は下限で決まる。
         let measurement = SealMeasurement(
+            seal: .ram,
+            frameCount: 30,
+            usableFrameCount: 30,
+            center: ["left.straightness.index": 0.95, "right.straightness.index": 0.95],
+            spread: ["left.straightness.index": 0.001, "right.straightness.index": 0.001]
+        )
+        let classifier = SealClassifier(
+            library: SealTemplateLibrary(
+                templates: [SeparabilityAnalyzer.template(from: measurement)]
+            )
+        )
+
+        // 同じ形を結んでも、本編ではこの程度はずれる。
+        let match = try #require(classifier.match(for: [
+            "left.straightness.index": 0.97,
+            "right.straightness.index": 0.98
+        ]))
+        #expect(match.seal == .ram)
+        #expect(match.confidence >= TuningSettings.default.minimumConfidence)
+    }
+
+    @Test("お手本より緩く握った手でも、握る印として当たる")
+    func looselyCurledHandStillMatchesACurledSeal() throws {
+        // お手本ではしっかり握れた印。握りの深さは結び直すたびにずれるので、
+        // お手本 1 回ぶんのばらつきだけで許容幅を決めると、緩く握った手で当たらない。
+        let measurement = SealMeasurement(
             seal: .boar,
             frameCount: 30,
             usableFrameCount: 30,
@@ -258,12 +284,18 @@ struct SealClassifierTests {
             )
         )
 
-        // 同じ形を結んでも、本編ではこの程度はずれる。
         let match = try #require(classifier.match(for: [
-            "left.straightness.index": 0.32,
-            "right.straightness.index": 0.33
+            "left.straightness.index": 0.45,
+            "right.straightness.index": 0.47
         ]))
         #expect(match.seal == .boar)
         #expect(match.confidence >= TuningSettings.default.minimumConfidence)
+
+        // 広げたのは「緩く握った拳」までで、半開きの手は握った形として認めない。
+        // ここまで通すと、人差し指を立てる印と混ざる。
+        #expect(classifier.match(for: [
+            "left.straightness.index": 0.75,
+            "right.straightness.index": 0.78
+        ]) == nil)
     }
 }

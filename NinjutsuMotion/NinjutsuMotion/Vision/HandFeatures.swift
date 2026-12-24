@@ -310,6 +310,10 @@ nonisolated extension SealFeatures {
     /// 包絡の特徴に付く接頭辞。分類器がそろい具合の計算から外すのに使う。
     static let envelopeKeyPrefix = "envelope."
 
+    /// 指の伸び具合に付く名前の中置き。
+    /// `SeparabilityAnalyzer` が、握った指だけ許容幅の下限を分けるのに使う。
+    static let straightnessKeyInfix = ".straightness."
+
     func flattened() -> [String: Double] {
         var values: [String: Double] = [:]
         values[Self.handCountKey] = Double(handCount)
@@ -326,7 +330,7 @@ nonisolated extension SealFeatures {
         guard let features else { return }
         for finger in Finger.allCases {
             if let value = features.straightness[finger] {
-                values["\(prefix).straightness.\(finger)"] = value
+                values["\(prefix)\(Self.straightnessKeyInfix)\(finger)"] = value
             }
         }
         // 組の番号をそのまま名前にする。隠れた組を飛ばしても名前がずれない。

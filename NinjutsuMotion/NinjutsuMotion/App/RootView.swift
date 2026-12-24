@@ -468,6 +468,9 @@ private struct CameraUnavailableNotice: View {
 private struct DeveloperTools: View {
     let camera: CameraController
     @State private var isExpanded = false
+    /// 捨てたことをその場で言う。押しても画面が紹介へ戻るだけで、
+    /// 効いたのかどうかが見分けにくいため。
+    @State private var didResetTemplates = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
@@ -482,11 +485,31 @@ private struct DeveloperTools: View {
             .tint(.white)
             .accessibilityLabel("Developer tools")
 
+            // 判定がずれたときに、紹介へ戻らずその場から撮り直す。
+            // 覚えた印と保存した集計を捨てるので、破壊的な見た目にしてある。
+            // スパナを開かなくても押せるよう、すぐ下に置いてある。
+            Button(role: .destructive) {
+                camera.teachEverySealAgainFromAnyStage()
+                didResetTemplates = true
+            } label: {
+                Image(systemName: "arrow.counterclockwise")
+                    .font(.footnote)
+                    .padding(8)
+                    .background(.black.opacity(0.55), in: .circle)
+            }
+            .accessibilityLabel("Reset templates and teach again")
+            .disabled(camera.isRecording)
+
             if isExpanded {
                 RecordingPanel(camera: camera)
             }
         }
         .padding(12)
+        .alert("Seals reset", isPresented: $didResetTemplates) {
+            Button("OK") {}
+        } message: {
+            Text(String(localized: "Every taught seal is gone. Weave the first seal to teach them again."))
+        }
     }
 }
 
@@ -495,8 +518,8 @@ private struct DeveloperTools: View {
 /// Phase 2 の計測はここから記録して、書き出した JSON を
 /// `SeparabilityAnalyzer` にかけて採用する印を決める。
 ///
-/// お手本の撮り直しもここに置いてある。消える対象（`templates:` の数）が
-/// すぐ上の行に出ているので、効いたかどうかを同じ場所で確かめられる。
+/// お手本の撮り直しはスパナの下に出してある。消える対象（`templates:` の数）は
+/// ここの status 行に出るので、効いたかどうかはこの盤を開いて確かめる。
 private struct RecordingPanel: View {
     let camera: CameraController
     @State private var label: Seal = .rat
@@ -530,15 +553,6 @@ private struct RecordingPanel: View {
 
             Text(status)
                 .font(.caption.monospacedDigit())
-
-            // 判定がずれたときに、紹介へ戻らずその場から撮り直す。
-            // 覚えた印と保存した集計を捨てるので、破壊的な見た目にしてある。
-            Button("Reset templates and teach again", role: .destructive) {
-                camera.teachEverySealAgainFromAnyStage()
-            }
-            .buttonStyle(.bordered)
-            .font(.caption)
-            .disabled(camera.isRecording)
 
             if !camera.savedRecordings.isEmpty {
                 ShareLink(items: camera.savedRecordings) {
